@@ -1,0 +1,128 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id                String             @id @default(cuid())
+  name              String
+  slug              String             @unique
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  riskProfiles      UserRiskProfile[]
+  trainingCampaigns TrainingCampaign[]
+}
+
+model UserRiskProfile {
+  id             String       @id @default(cuid())
+  tenantId       String
+  email          String
+  displayName    String
+  department     String
+  currentScore   Int
+  status         RiskStatus
+  lastSignalAt   DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  riskSignals    RiskSignal[]
+  deliveries     Delivery[]
+
+  @@index([tenantId, currentScore])
+  @@unique([tenantId, email])
+}
+
+model RiskSignal {
+  id              String          @id @default(cuid())
+  profileId       String
+  provider        IntegrationType
+  signalType      String
+  severity        SignalSeverity
+  scoreDelta      Int
+  externalRef     String?
+  summary         String
+  metadataJson    Json
+  detectedAt      DateTime
+  processedAt     DateTime?
+  profile         UserRiskProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, detectedAt(sort: Desc)])
+}
+
+model TrainingCampaign {
+  id               String         @id @default(cuid())
+  tenantId         String
+  title            String
+  channel          DeliveryChannel
+  status           CampaignStatus
+  audienceRule     String
+  lessonPrompt     String
+  createdAt        DateTime       @default(now())
+  scheduledFor     DateTime?
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries       Delivery[]
+
+  @@index([tenantId, status])
+}
+
+model Delivery {
+  id               String           @id @default(cuid())
+  campaignId       String
+  profileId        String
+  status           DeliveryStatus
+  sentAt           DateTime?
+  completedAt      DateTime?
+  channelMessageId String?
+  campaign         TrainingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  profile          UserRiskProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, status])
+  @@unique([campaignId, profileId])
+}
+
+enum RiskStatus {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum SignalSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum CampaignStatus {
+  DRAFT
+  READY
+  SCHEDULED
+  RUNNING
+  COMPLETED
+}
+
+enum DeliveryStatus {
+  QUEUED
+  SENT
+  ACKNOWLEDGED
+  FAILED
+}
+
+enum DeliveryChannel {
+  SLACK
+  TEAMS
+  LMS
+}
+
+enum IntegrationType {
+  OKTA
+  GOOGLE_WORKSPACE
+  SLACK
+  MICROSOFT_TEAMS
+  BROWSER_EXTENSION
+}
